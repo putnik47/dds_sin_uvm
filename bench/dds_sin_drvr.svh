@@ -29,7 +29,7 @@ task dds_sin_drvr::run_phase(uvm_phase phase);
                 dut_vi.freq_we = 0; 
             end
             BUS_IDLE: begin
-                repeat(5000) @(posedge dut_vi.iclk);
+                repeat(25000) @(posedge dut_vi.iclk);      // 500 us: at least 5 periods at 10 kHz
                 dut_vi.freq_we = 0;             
             end
             default : begin

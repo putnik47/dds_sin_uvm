@@ -25,7 +25,8 @@ endfunction
 
 task dds_sin_mont::run_phase(uvm_phase phase);
     forever begin 
-        @(negedge dut_vi.iclk) begin
+        @(negedge dut_vi.iclk)
+            if (dut_vi.freq_we || dut_vi.sin_v) begin           // only frequency writes and period marks
                 tx = dds_sin_seqi::type_id::create("tx");
                 tx.freq_i = dut_vi.freq_i;
                 tx.freq_we = dut_vi.freq_we;

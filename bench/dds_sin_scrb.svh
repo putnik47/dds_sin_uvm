@@ -1,15 +1,23 @@
 class dds_sin_scrb extends uvm_scoreboard;                   // [UVM] class
     `uvm_component_utils(dds_sin_scrb)                       // [UVM] macro
-    bit t0;
-    int time0, time1, diff_time;
-    int freq_o;//actual frequency calculated from output sin from dut
-    real diff_freq, perc1000, perc;
-    longint C1 = 64'd100_000_000_000;
+
+    // freq_i is in units of 0.01 Hz, $time in ns: f[0.01 Hz] = 1e11 / period[ns]
+    localparam real C1 = 1.0e11;
+    real tol_perc = 0.25;              // allowed difference, % (12-bit phase, 20 ns timing resolution)
+
+    int unsigned cur_freq;             // frequency the DUT is running at
+    bit          have_freq;            // at least one frequency written
+    realtime     last_t;               // time of the previous sin_v
+    bit          have_last;            // last_t belongs to the current frequency
+    int unsigned n_checks, n_errors;
+    real         max_perc;
+
     extern function new(string name, uvm_component parent);
     extern function void build_phase(uvm_phase phase);      // [UVM] build phase
+    extern function void report_phase(uvm_phase phase);     // [UVM] report phase
 
     uvm_analysis_imp #(dds_sin_seqi, dds_sin_scrb) dds_sin_aprt;
-    extern function void write(dds_sin_seqi dut_vi);
+    extern function void write(dds_sin_seqi tx);
 endclass
 
 //-------------------------------------------------------------------------------------------------------------------------------
@@ -23,21 +31,36 @@ function void dds_sin_scrb::build_phase(uvm_phase phase);
     dds_sin_aprt = new("dds_sin_aprt", this);
 endfunction
 
-function void dds_sin_scrb::write(dds_sin_seqi dut_vi);
-    string data_str;
-    if(dut_vi.sin_v) begin
-        t0  = ~t0;
-        if(t0)  time0 = $time;
-        else    time1  = $time;
-        diff_time = time1 > time0 ? time1 - time0 : time0 - time1;
-        freq_o = C1/diff_time;
-        diff_freq = dut_vi.freq_i > freq_o ? dut_vi.freq_i - freq_o : freq_o - dut_vi.freq_i;
-        perc1000 = diff_freq * 100_000 / dut_vi.freq_i;
-        perc = perc1000 / 1000;
-
-        if (perc > 1.0)//diff in predicted freq_i and actual relult is more or low 1%
-            `uvm_info("FAIL", $sformatf("diff in predicted freq_i and actual result in percentages: %p", perc), UVM_NONE)
-        else
-            `uvm_info("PASS", $sformatf("diff in predicted freq_i and actual result in percentages: %p", perc), UVM_NONE)
+// A period is measured between two sin_v pulses that both come after the last frequency write,
+// so a period that spans a frequency change is never compared.
+function void dds_sin_scrb::write(dds_sin_seqi tx);
+    real period, freq_o, perc;
+    if (tx.freq_we) begin
+        cur_freq  = tx.freq_i;
+        have_freq = 1;
+        have_last = 0;
+        return;
     end
+    if (!tx.sin_v || !have_freq) return;
+    if (have_last) begin
+        period = $realtime - last_t;
+        freq_o = C1 / period;
+        perc   = (freq_o > cur_freq ? freq_o - cur_freq : cur_freq - freq_o) * 100.0 / cur_freq;
+        n_checks++;
+        if (perc > max_perc) max_perc = perc;
+        if (perc > tol_perc) begin
+            n_errors++;
+            `uvm_error("FREQ", $sformatf("expected %0.2f Hz, measured %0.2f Hz (%0.3f %%)", cur_freq / 100.0, freq_o / 100.0, perc))
+        end else
+            `uvm_info("FREQ", $sformatf("expected %0.2f Hz, measured %0.2f Hz (%0.3f %%)", cur_freq / 100.0, freq_o / 100.0, perc), UVM_HIGH)
+    end
+    last_t    = $realtime;
+    have_last = 1;
+endfunction
+
+function void dds_sin_scrb::report_phase(uvm_phase phase);
+    if (n_checks == 0)
+        `uvm_error("FREQ", "no output period was measured")
+    else
+        `uvm_info("FREQ", $sformatf("%0d periods checked, %0d errors, max difference %0.3f %%", n_checks, n_errors, max_perc), UVM_NONE)
 endfunction
