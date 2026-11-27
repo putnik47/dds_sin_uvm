@@ -1,0 +1,9 @@
+# simulator outputs
+sim/xsim/*
+!sim/xsim/run_xsim.bat
+ncsim/
+work/
+*.log
+*.jou
+*.pb
+*.wdb

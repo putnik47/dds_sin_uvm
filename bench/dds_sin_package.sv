@@ -1,6 +1,6 @@
 package dds_sin_package;
     import uvm_pkg::*;                                      // [UVM] package
-    `include "/home/soft/INCISIVE151/tools/methodology/UVM/CDNS-1.1d/sv/src/uvm_macros.svh"                               // [UVM] package
+    `include "uvm_macros.svh"                               // [UVM] package
 
     // `include "common_macros.svh"
     `include "dds_sin_seqi.svh"
